@@ -1,5 +1,5 @@
 /* =========================================================
-   WEB-APP-SCHICHT (v1, 16.12.2026) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
+   WEB-APP-SCHICHT (v1.1, 16.12.2026 – iPhone: Lücke unten ausgeglichen) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
    =========================================================
    WARUM: Die Apps sollen an fremde Familien gehen: per Link, ohne App Store, ohne Werbe-Einblendung,
    automatisch aktuell. Gespeichert wird nur auf dem Gerät (Datenschutz: keine Kinderdaten auf einem Server).
@@ -17,7 +17,7 @@
    ========================================================= */
 (function(){
 'use strict';
-const ZW_VERSION = '2026-12-16-b7b011';
+const ZW_VERSION = '2026-12-16-1a68ab';
 const PLS = 'zeitreise-profile-v2', LAST = 'zeitreise-zuletzt-v2', WK = 'zeitreise-web-v1';
 const IN_APP = typeof VIEWS !== 'undefined' && typeof ACT !== 'undefined';
 const APPN = IN_APP && typeof APP !== 'undefined' ? APP : '';
@@ -179,6 +179,33 @@ setInterval(() => {
   if (shouldRemind() && quiet()) remind();
   if (UPDATE_READY && quiet()) offerUpdate();
 }, 5000);
+
+/* ---------- iPhone-Fehler ausgleichen: App sitzt zu hoch, unten bleibt ein Streifen frei (v1.1, 16.12.2026) ----------
+   WARUM: Rückmeldung „für mein Handy ist die App einen Tick zu weit oben“. Bekannter WebKit-Fehler (Bug 237961/236445):
+   Bei installierter Web-App mit durchsichtiger Statusleiste („black-translucent“) enden fixierte Elemente um etwa
+   die Höhe der Statusleiste zu früh. TECHNIK: Wir MESSEN die Lücke (unsichtbares Element an bottom:0 vs. Bildschirmhöhe)
+   statt sie anzunehmen – behebt Apple den Fehler, ist die Lücke 0 und nichts wird verschoben. Nur iPhone (beim iPad
+   können Fenster absichtlich kleiner sein). Die App-Teile (#game, #panel, nav#tabs, Hinweise) rutschen um die Lücke nach unten. */
+function fixIOSGap(){
+  if (!(/iPhone|iPod/.test(navigator.userAgent) && standalone())) return;
+  const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
+  document.body.appendChild(pr); const bottom = pr.getBoundingClientRect().bottom; pr.remove();
+  const portrait = !window.matchMedia || matchMedia('(orientation: portrait)').matches;
+  const H = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+  const gap = Math.round(H - bottom), on = gap > 4 && gap < 120, root = document.documentElement;
+  const was = root.style.getPropertyValue('--zw-gap');
+  root.style.setProperty('--zw-gap', (on ? gap : 0) + 'px'); root.classList.toggle('zw-gapfix', on);
+  if (was !== root.style.getPropertyValue('--zw-gap')) window.dispatchEvent(new Event('resize'));   // Spiel rechnet die Spielfläche neu
+}
+const gapCss = document.createElement('style');
+gapCss.textContent = `html.zw-gapfix #game,html.zw-gapfix #panel,html.zw-gapfix nav#tabs{bottom:calc(-1 * var(--zw-gap))!important}
+html.zw-gapfix #toast,html.zw-gapfix #dictpop{margin-bottom:calc(-1 * var(--zw-gap))}
+html.zw-gapfix #zw-ov{bottom:calc(-1 * var(--zw-gap))}
+html.zw-gapfix body{min-height:calc(100% + var(--zw-gap))}`;
+document.head.appendChild(gapCss);
+fixIOSGap(); setTimeout(fixIOSGap, 400);
+window.addEventListener('orientationchange', () => setTimeout(fixIOSGap, 400));
+window.addEventListener('resize', () => { clearTimeout(fixIOSGap.t); fixIOSGap.t = setTimeout(fixIOSGap, 250); });
 
 /* ---------- Installieren (Home-Bildschirm) ---------- */
 let DEFER = null;
