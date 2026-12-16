@@ -1,5 +1,5 @@
 /* =========================================================
-   WEB-APP-SCHICHT (v1.3, 16.12.2026 – iPhone: Lücke unten ausgeglichen; Statusleiste über hellem Kopf lesbar) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
+   WEB-APP-SCHICHT (v1.4, 16.12.2026 – iPhone: Lücke unten ausgeglichen; Blockzeit-Kopfleiste fest oben gegen iOS-Schatten) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
    =========================================================
    WARUM: Die Apps sollen an fremde Familien gehen: per Link, ohne App Store, ohne Werbe-Einblendung,
    automatisch aktuell. Gespeichert wird nur auf dem Gerät (Datenschutz: keine Kinderdaten auf einem Server).
@@ -17,7 +17,7 @@
    ========================================================= */
 (function(){
 'use strict';
-const ZW_VERSION = '2026-12-16-05ffad';
+const ZW_VERSION = '2026-12-16-c3bc69';
 const PLS = 'zeitreise-profile-v2', LAST = 'zeitreise-zuletzt-v2', WK = 'zeitreise-web-v1';
 const IN_APP = typeof VIEWS !== 'undefined' && typeof ACT !== 'undefined';
 const APPN = IN_APP && typeof APP !== 'undefined' ? APP : '';
@@ -231,17 +231,28 @@ html.zw-gapfix #zw-ov{bottom:calc(-1 * var(--zw-gap))}`;
   window.addEventListener('resize', e => { if (!e.isTrusted) return; clearTimeout(GAP.t); GAP.t = setTimeout(fixIOSGap, 400); });
 }
 
-/* ---------- iOS: Uhrzeit/Akku über dem hellen Kopf lesbar machen (v1.3, 16.12.2026) ----------
-   WARUM: Rückmeldung „oben sieht es so schummrig aus – die oberste Leiste mit den Einstellungen“. Die installierte App nutzt die
-   durchsichtige Statusleiste (black-translucent, nötig damit die Apps bis an den Rand reichen) → iOS schreibt Uhrzeit und Akku
-   IMMER WEISS. In der Zeitreise mit hellem Design stand das weiß auf Creme = verwaschen, kaum lesbar.
-   LÖSUNG: Nur in der installierten iOS-App bekommt der Streifen hinter der Statusleiste (Höhe env(safe-area-inset-top), oberer Teil
-   des Kopfes) dieselbe dunkle Farbe wie der Startbildschirm. Der Kopf darunter bleibt hell. Blockzeit (dunkle Kopfleiste, kein
-   <header>) und das dunkle Design sehen unverändert aus. Gilt nur für die Zeitreise (Starter ist ohnehin dunkel). */
-if (isIOS() && standalone() && IN_APP && APPN !== 'blockzeit' && document.querySelector('body > header')) {
-  const sb = document.createElement('style');
-  sb.textContent = `body>header{background:linear-gradient(#111215,#111215) top/100% env(safe-area-inset-top) no-repeat,var(--bg)}`;
-  document.head.appendChild(sb);
+/* ---------- iOS: obere Leiste in Blockzeit „schummrig“ (v1.4, 16.12.2026) ----------
+   WARUM: Screenshot der Mutter: Blockzeit-Kopfleiste (Ort, ⭐, 🌳, ⚙️) wirkte abgedunkelt/verwaschen. In der App selbst dunkelt
+   NICHTS ab (geprüft: keine Deckschicht, Deckkraft 1). Ursache ist iOS 26: Unter der Statusleiste legt iOS einen Schatten über
+   den Inhalt – AUSSER oben liegt ein Element mit position:fixed und eigener deckender Farbe (≠ Seitenhintergrund); dann färbt
+   iOS die Statusleiste in dieser Farbe ein (WebKit-Bug 305546 beschreibt genau dieses Verhalten). Unsere Kopfleiste #hud war nur
+   ein Kind des Vollbild-Containers #game → iOS erkannte keine Kopfleiste → Schatten.
+   LÖSUNG: Nur in der installierten iOS-App wird #hud selbst position:fixed oben; #game bekommt oben Platz in Höhe der Leiste
+   (--zw-hud, per ResizeObserver gemessen, abgerundet: die Leiste liegt oben drüber, so entsteht keine Haarlinie), danach rechnet das Spiel seine Fläche neu (resize-Signal, vom Lücken-Ausgleich ignoriert).
+   v1.3 (dunkler Streifen hinter der Uhr in der Zeitreise) wurde ZURÜCKGENOMMEN: beruhte auf einer falschen Vermutung – iOS passt
+   die Farbe von Uhr/Akku offenbar selbst an, ein dunkler Streifen hätte dort eher geschadet. */
+if (isIOS() && standalone() && APPN === 'blockzeit' && document.getElementById('hud')) {
+  const hud = document.getElementById('hud'), root = document.documentElement;
+  const hc = document.createElement('style');
+  hc.textContent = `#hud{position:fixed;top:0;left:0;right:0;z-index:6}
+#game{padding-top:var(--zw-hud,0px)}`;
+  document.head.appendChild(hc);
+  const setHud = () => {
+    const h = Math.floor(hud.getBoundingClientRect().height) + 'px';
+    if (root.style.getPropertyValue('--zw-hud') !== h) { root.style.setProperty('--zw-hud', h); window.dispatchEvent(new Event('resize')); }
+  };
+  setHud();
+  if (window.ResizeObserver) new ResizeObserver(setHud).observe(hud); else window.addEventListener('orientationchange', () => setTimeout(setHud, 500));
 }
 
 /* ---------- Installieren (Home-Bildschirm) ---------- */
