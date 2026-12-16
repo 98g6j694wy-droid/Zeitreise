@@ -1,5 +1,5 @@
 /* =========================================================
-   WEB-APP-SCHICHT (v1.1, 16.12.2026 – iPhone: Lücke unten ausgeglichen) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
+   WEB-APP-SCHICHT (v1.2, 16.12.2026 – iPhone: Lücke unten ausgeglichen, ohne Springen) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
    =========================================================
    WARUM: Die Apps sollen an fremde Familien gehen: per Link, ohne App Store, ohne Werbe-Einblendung,
    automatisch aktuell. Gespeichert wird nur auf dem Gerät (Datenschutz: keine Kinderdaten auf einem Server).
@@ -17,7 +17,7 @@
    ========================================================= */
 (function(){
 'use strict';
-const ZW_VERSION = '2026-12-16-1a68ab';
+const ZW_VERSION = '2026-12-16-2452d2';
 const PLS = 'zeitreise-profile-v2', LAST = 'zeitreise-zuletzt-v2', WK = 'zeitreise-web-v1';
 const IN_APP = typeof VIEWS !== 'undefined' && typeof ACT !== 'undefined';
 const APPN = IN_APP && typeof APP !== 'undefined' ? APP : '';
@@ -180,32 +180,56 @@ setInterval(() => {
   if (UPDATE_READY && quiet()) offerUpdate();
 }, 5000);
 
-/* ---------- iPhone-Fehler ausgleichen: App sitzt zu hoch, unten bleibt ein Streifen frei (v1.1, 16.12.2026) ----------
+/* ---------- iPhone-Fehler ausgleichen: App sitzt zu hoch, unten bleibt ein Streifen frei (v1.2, 16.12.2026) ----------
    WARUM: Rückmeldung „für mein Handy ist die App einen Tick zu weit oben“. Bekannter WebKit-Fehler (Bug 237961/236445):
    Bei installierter Web-App mit durchsichtiger Statusleiste („black-translucent“) enden fixierte Elemente um etwa
-   die Höhe der Statusleiste zu früh. TECHNIK: Wir MESSEN die Lücke (unsichtbares Element an bottom:0 vs. Bildschirmhöhe)
-   statt sie anzunehmen – behebt Apple den Fehler, ist die Lücke 0 und nichts wird verschoben. Nur iPhone (beim iPad
-   können Fenster absichtlich kleiner sein). Die App-Teile (#game, #panel, nav#tabs, Hinweise) rutschen um die Lücke nach unten. */
-function fixIOSGap(){
-  if (!(/iPhone|iPod/.test(navigator.userAgent) && standalone())) return;
+   die Höhe der Statusleiste zu früh.
+   GESCHICHTE: v1.1 maß die Lücke UND setzte dabei eine Mindesthöhe. Die Mindesthöhe beseitigte die Lücke schon selbst →
+   v1.1 maß „keine Lücke“, nahm alles zurück → Lücke wieder da → … Rückmeldung: „Leiste springt im Sekundentakt hoch und runter“.
+   JETZT zwei getrennte Stufen, die sich NICHT gegenseitig beeinflussen können:
+   1) FEST (ändert sich nie): html{min-height:calc(100% + env(safe-area-inset-top))} – der bekannte Ausgleich (Apple-Forum 744327).
+   2) NUR falls danach noch eine Lücke gemessen wird: App-Teile per Versatz nach unten. Der Versatz verändert die Messung nicht
+      (Messpunkt = eigenes unsichtbares Element ohne Versatz) → keine Schaukel.
+   Sicherungen: Wert wird nur übernommen, wenn zwei Messungen im Abstand von 300 ms übereinstimmen; nur echte Größenänderungen
+   lösen Messungen aus (nicht unser eigenes resize-Signal ans Spiel); NOTBREMSE: mehr als 3 Änderungen in 20 s → Versatz bleibt
+   für diese Sitzung bei 0 stehen. Nur iPhone (beim iPad können Fenster absichtlich kleiner sein). */
+const IOS_APP = /iPhone|iPod/.test(navigator.userAgent) && standalone();
+const GAP = { now: 0, changes: [], frozen: false };
+function measureGap(){
   const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
   document.body.appendChild(pr); const bottom = pr.getBoundingClientRect().bottom; pr.remove();
   const portrait = !window.matchMedia || matchMedia('(orientation: portrait)').matches;
-  const H = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
-  const gap = Math.round(H - bottom), on = gap > 4 && gap < 120, root = document.documentElement;
-  const was = root.style.getPropertyValue('--zw-gap');
-  root.style.setProperty('--zw-gap', (on ? gap : 0) + 'px'); root.classList.toggle('zw-gapfix', on);
-  if (was !== root.style.getPropertyValue('--zw-gap')) window.dispatchEvent(new Event('resize'));   // Spiel rechnet die Spielfläche neu
+  const H = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);   // iOS dreht screen.* nicht mit
+  const g = Math.round(H - bottom); return g > 4 && g < 120 ? g : 0;
 }
-const gapCss = document.createElement('style');
-gapCss.textContent = `html.zw-gapfix #game,html.zw-gapfix #panel,html.zw-gapfix nav#tabs{bottom:calc(-1 * var(--zw-gap))!important}
+function setGap(g){
+  const root = document.documentElement; GAP.now = g;
+  root.style.setProperty('--zw-gap', g + 'px'); root.classList.toggle('zw-gapfix', g > 0);
+  window.dispatchEvent(new Event('resize'));   // Spiel rechnet die Spielfläche neu (unser Listener ignoriert dieses Signal)
+}
+function fixIOSGap(){
+  if (!IOS_APP || GAP.frozen) return;
+  const a = measureGap();
+  setTimeout(() => {
+    if (GAP.frozen) return;
+    const b = measureGap();
+    if (Math.abs(a - b) > 2 || Math.abs(b - GAP.now) <= 2) return;   // unruhig oder unverändert → nichts anfassen
+    const t = Date.now(); GAP.changes = GAP.changes.filter(x => t - x < 20000); GAP.changes.push(t);
+    if (GAP.changes.length > 3) { GAP.frozen = true; setGap(0); return; }   // Notbremse
+    setGap(b);
+  }, 300);
+}
+if (IOS_APP) {
+  const gapCss = document.createElement('style');
+  gapCss.textContent = `html{min-height:calc(100% + env(safe-area-inset-top))}
+html.zw-gapfix #game,html.zw-gapfix #panel,html.zw-gapfix nav#tabs{bottom:calc(-1 * var(--zw-gap))!important}
 html.zw-gapfix #toast,html.zw-gapfix #dictpop{margin-bottom:calc(-1 * var(--zw-gap))}
-html.zw-gapfix #zw-ov{bottom:calc(-1 * var(--zw-gap))}
-html.zw-gapfix body{min-height:calc(100% + var(--zw-gap))}`;
-document.head.appendChild(gapCss);
-fixIOSGap(); setTimeout(fixIOSGap, 400);
-window.addEventListener('orientationchange', () => setTimeout(fixIOSGap, 400));
-window.addEventListener('resize', () => { clearTimeout(fixIOSGap.t); fixIOSGap.t = setTimeout(fixIOSGap, 250); });
+html.zw-gapfix #zw-ov{bottom:calc(-1 * var(--zw-gap))}`;
+  document.head.appendChild(gapCss);
+  fixIOSGap(); setTimeout(fixIOSGap, 1200);
+  window.addEventListener('orientationchange', () => setTimeout(fixIOSGap, 500));
+  window.addEventListener('resize', e => { if (!e.isTrusted) return; clearTimeout(GAP.t); GAP.t = setTimeout(fixIOSGap, 400); });
+}
 
 /* ---------- Installieren (Home-Bildschirm) ---------- */
 let DEFER = null;
