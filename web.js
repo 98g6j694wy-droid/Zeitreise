@@ -1,5 +1,5 @@
 /* =========================================================
-   WEB-APP-SCHICHT (v1.2, 16.12.2026 – iPhone: Lücke unten ausgeglichen, ohne Springen) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
+   WEB-APP-SCHICHT (v1.3, 16.12.2026 – iPhone: Lücke unten ausgeglichen; Statusleiste über hellem Kopf lesbar) – nur für die Web-Version (GitHub Pages), NICHT für Scriptable
    =========================================================
    WARUM: Die Apps sollen an fremde Familien gehen: per Link, ohne App Store, ohne Werbe-Einblendung,
    automatisch aktuell. Gespeichert wird nur auf dem Gerät (Datenschutz: keine Kinderdaten auf einem Server).
@@ -17,7 +17,7 @@
    ========================================================= */
 (function(){
 'use strict';
-const ZW_VERSION = '2026-12-16-2452d2';
+const ZW_VERSION = '2026-12-16-05ffad';
 const PLS = 'zeitreise-profile-v2', LAST = 'zeitreise-zuletzt-v2', WK = 'zeitreise-web-v1';
 const IN_APP = typeof VIEWS !== 'undefined' && typeof ACT !== 'undefined';
 const APPN = IN_APP && typeof APP !== 'undefined' ? APP : '';
@@ -229,6 +229,19 @@ html.zw-gapfix #zw-ov{bottom:calc(-1 * var(--zw-gap))}`;
   fixIOSGap(); setTimeout(fixIOSGap, 1200);
   window.addEventListener('orientationchange', () => setTimeout(fixIOSGap, 500));
   window.addEventListener('resize', e => { if (!e.isTrusted) return; clearTimeout(GAP.t); GAP.t = setTimeout(fixIOSGap, 400); });
+}
+
+/* ---------- iOS: Uhrzeit/Akku über dem hellen Kopf lesbar machen (v1.3, 16.12.2026) ----------
+   WARUM: Rückmeldung „oben sieht es so schummrig aus – die oberste Leiste mit den Einstellungen“. Die installierte App nutzt die
+   durchsichtige Statusleiste (black-translucent, nötig damit die Apps bis an den Rand reichen) → iOS schreibt Uhrzeit und Akku
+   IMMER WEISS. In der Zeitreise mit hellem Design stand das weiß auf Creme = verwaschen, kaum lesbar.
+   LÖSUNG: Nur in der installierten iOS-App bekommt der Streifen hinter der Statusleiste (Höhe env(safe-area-inset-top), oberer Teil
+   des Kopfes) dieselbe dunkle Farbe wie der Startbildschirm. Der Kopf darunter bleibt hell. Blockzeit (dunkle Kopfleiste, kein
+   <header>) und das dunkle Design sehen unverändert aus. Gilt nur für die Zeitreise (Starter ist ohnehin dunkel). */
+if (isIOS() && standalone() && IN_APP && APPN !== 'blockzeit' && document.querySelector('body > header')) {
+  const sb = document.createElement('style');
+  sb.textContent = `body>header{background:linear-gradient(#111215,#111215) top/100% env(safe-area-inset-top) no-repeat,var(--bg)}`;
+  document.head.appendChild(sb);
 }
 
 /* ---------- Installieren (Home-Bildschirm) ---------- */
